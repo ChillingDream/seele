@@ -3,8 +3,8 @@ export CUDA_VISIBLE_DEVICES="0,1,2,3"
 
 PROMPT_TYPE=qwen-base-boxed
 EXP=target_0.5-n8x4
-BASE_MODEL=Qwen/Qwen2.5-1.5B
-LAST_STEP=10
+BASE_MODEL=Qwen/Qwen2.5-Math-7B
+LAST_STEP=400
 max_tokens=2048
 top_p=0.95
 
