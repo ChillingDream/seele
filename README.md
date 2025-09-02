@@ -30,7 +30,7 @@ SEELE is a capability-adaptive RVLR approach that incorporates dynamic off-polic
 Guided by the theoretical optimality of RL optimization, SEELE adjusts the proportion of the off-policy prefixes to adapt the evolving model capability, achieving high learning efficiency throughout the whole training stage.
 
 ### Key Highlights:
-- **Optimal question difficulty** Theoretically models the relationship between the question difficulty and RL optimization efficiency.
+- **Optimal question difficulty:** Theoretically models the relationship between the question difficulty and RL optimization efficiency.
 - **Dynamic difficulty adaption:** Modulate the length of the hint for controling the question difficulty within optimal region in an instance-level and real-time manner.
 - **Multi-round sampling:** Decompose the rollout step into several rounds to collect hint-accuracy data for building hint length prediction model.
 
