@@ -1,0 +1,14 @@
+hydra:
+  searchpath:
+    - file://verl/verl/trainer/config
+
+defaults:
+  - ppo_trainer
+  - _self_
+
+algorithm:
+  rollout_repeat: 4
+  correct_reward_threshold: 0.99
+  shift_hint_to_response: false
+  target_acc: 0.5
+  rollout_turn_change_steps: []
