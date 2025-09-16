@@ -197,7 +197,7 @@ class RaySeeleTrainer(RayPPOTrainer):
         self.global_steps += 1
         last_val_metrics = None
         max_acc = 0
-        n_rollout = self.config.actor_rollout_ref.rollout.n
+        n_rollout = self.config.actor_rollout_ref.rollout.n // self.config.algorithm.rollout_repeat
         rollout_repeat_n = self.config.algorithm.rollout_repeat
 
         for epoch in range(self.config.trainer.total_epochs):

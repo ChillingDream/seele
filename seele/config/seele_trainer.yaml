@@ -11,4 +11,5 @@ algorithm:
   correct_reward_threshold: 0.99
   shift_hint_to_response: false
   target_acc: 0.5
+  hint_tolerance: -1
   rollout_turn_change_steps: []

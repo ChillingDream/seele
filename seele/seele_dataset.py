@@ -22,6 +22,7 @@ from collections import defaultdict
 from typing import List, Optional, Union
 
 import datasets
+from datasets import Value, Sequence
 import numpy as np
 import torch
 from omegaconf import DictConfig, ListConfig
@@ -160,7 +161,8 @@ class RLHFSeeleDataset(RLHFDataset):
                     return x
 
                 messages = x[self.prompt_key]
-                prompt_length = len(self.tokenizer.encode(messages[0]["content"], add_special_tokens=False))
+                prompt = self.build_prompt(messages)
+                prompt_length = len(self.tokenizer.encode(prompt, add_special_tokens=False))
                 assert prompt_length < self.max_prompt_length, f"Prompt length {prompt_length} is longer than {self.max_prompt_length}."
 
                 hints = x["hint"]
@@ -172,7 +174,7 @@ class RLHFSeeleDataset(RLHFDataset):
                         hints.pop()
                     else:
                         break
-                x["hint_length"] = len(hints) * 4 // 5
+                x["hint_length"] = len(hints) - 1
                 x["hint"] = hints
                 x["last_hint_prop"] = []
                 x["last_turn_acc"] = []
@@ -183,6 +185,12 @@ class RLHFSeeleDataset(RLHFDataset):
                 num_proc=self.num_workers,
                 desc="Adding hint_length columns",
             )
+        
+            new_features = self.dataframe.features.copy()
+            new_features["hint_length"] = Value("int64")
+            new_features["last_hint_prop"] = Sequence(Value("float64"))
+            new_features["last_turn_acc"] = Sequence(Value("float64"))
+            self.dataframe = self.dataframe.cast(new_features)
 
         print(f"dataset len: {len(self.dataframe)}")
 
@@ -201,6 +209,16 @@ class RLHFSeeleDataset(RLHFDataset):
             )
 
             print(f"filter dataset len: {len(self.dataframe)}")
+    
+    def build_prompt(self, messages):
+        if self.config.apply_template:
+            if self.processor is not None:
+                raise NotImplementedError
+            else:
+                prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=False, continue_final_message=True, tokenize=False)
+        else:
+            prompt = '\n'.join(m["content"] for m in messages)
+        return prompt
 
     def __getitem__(self, item):
         """
@@ -208,55 +226,52 @@ class RLHFSeeleDataset(RLHFDataset):
         """
         row_dict: dict = self.dataframe[item]
         messages = self._build_messages(row_dict)
-        model_inputs = {}
 
         if "hint" in row_dict.keys() and not self.is_eval and self.config.hinting.enable:
             hints = row_dict.pop("hint")
         else:
             hints = None
 
-        if self.config.apply_template:
-            raise NotImplementedError("apply_template is not supported")
-        else:
-            input_ids, attention_mask, _, _ = tokenize_and_postprocess_hint_data(
-                prompt=messages[0]["content"],
+        prompt = self.build_prompt(messages)
+        input_ids, attention_mask, _, _ = tokenize_and_postprocess_hint_data(
+            prompt=prompt,
+            tokenizer=self.tokenizer,
+            max_length=self.max_prompt_length,
+            pad_token_id=self.tokenizer.pad_token_id,
+            left_pad=True,
+            truncation=self.truncation,
+            hint_prompt=hint_join(hints, sep=get_data_sep(row_dict)) if hints is not None else "",
+        )
+        if self.config.get("use_full_sft", False) and hints is not None:
+            hint_input_ids, hint_attention_mask, _, full_hint_mask = tokenize_and_postprocess_hint_data(
+                prompt=prompt,
                 tokenizer=self.tokenizer,
                 max_length=self.max_prompt_length,
                 pad_token_id=self.tokenizer.pad_token_id,
                 left_pad=True,
                 truncation=self.truncation,
-                hint_prompt=hint_join(hints, sep=get_data_sep(row_dict)) if hints is not None else "",
+                hint_prompt=hint_join(hints, sep=get_data_sep(row_dict))
             )
-            if self.config.get("use_full_sft", False) and hints is not None:
-                hint_input_ids, hint_attention_mask, _, full_hint_mask = tokenize_and_postprocess_hint_data(
-                    prompt=messages[0]["content"],
-                    tokenizer=self.tokenizer,
-                    max_length=self.max_prompt_length,
-                    pad_token_id=self.tokenizer.pad_token_id,
-                    left_pad=True,
-                    truncation=self.truncation,
-                    hint_prompt=hint_join(hints, sep=get_data_sep(row_dict))
-                )
-                hint_position_ids = compute_position_id_with_mask(hint_attention_mask)
-                row_dict["hint_input_ids"] = hint_input_ids[0]
-                row_dict["hint_attention_mask"] = hint_attention_mask[0]
-                row_dict["hint_position_ids"] = hint_position_ids[0]
-                row_dict["full_hint_mask"] = full_hint_mask[0]
+            hint_position_ids = compute_position_id_with_mask(hint_attention_mask)
+            row_dict["hint_input_ids"] = hint_input_ids[0]
+            row_dict["hint_attention_mask"] = hint_attention_mask[0]
+            row_dict["hint_position_ids"] = hint_position_ids[0]
+            row_dict["full_hint_mask"] = full_hint_mask[0]
 
-            if not self.is_eval and self.config.hinting.enable:
-                question_length = len(self.tokenizer.encode(messages[0]["content"], add_special_tokens=False))
-                hint_length = len(self.tokenizer.encode(hint_join(hints, sep=get_data_sep(row_dict)), add_special_tokens=False))
-                hint_start_indices = [self.max_prompt_length]
-                for hint in reversed(hints):
-                    hint_start_indices.append(
-                        hint_start_indices[-1] - len(self.tokenizer.encode(hint, add_special_tokens=False))
-                    )
-                hint_start_indices = list(reversed(hint_start_indices))
-                if hint_start_indices[0] != self.max_prompt_length - hint_length:
-                    print(hints, hint_start_indices[0], self.max_prompt_length - hint_length, hint_start_indices)
-                    raise ValueError(f"Hint start offset {hint_start_indices[0] - question_length} is not 0, please check the hints.")
-            else:
-                hint_start_indices = [self.max_prompt_length]
+        if not self.is_eval and self.config.hinting.enable:
+            question_length = len(self.tokenizer.encode(prompt, add_special_tokens=False))
+            hint_length = len(self.tokenizer.encode(hint_join(hints, sep=get_data_sep(row_dict)), add_special_tokens=False))
+            hint_start_indices = [self.max_prompt_length]
+            for hint in reversed(hints):
+                hint_start_indices.append(
+                    hint_start_indices[-1] - len(self.tokenizer.encode(hint, add_special_tokens=False))
+                )
+            hint_start_indices = list(reversed(hint_start_indices))
+            if hint_start_indices[0] != self.max_prompt_length - hint_length:
+                print(hints, hint_start_indices[0], self.max_prompt_length - hint_length, hint_start_indices)
+                raise ValueError(f"Hint start offset {hint_start_indices[0] - question_length} is not 0, please check the hints.")
+        else:
+            hint_start_indices = [self.max_prompt_length]
 
         position_ids = compute_position_id_with_mask(attention_mask)
 

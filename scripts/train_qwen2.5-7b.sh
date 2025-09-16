@@ -1,6 +1,6 @@
 set -x
 
-BASE_MODEL=Qwen/Qwen2.5-Math-7B
+BASE_MODEL=/model/liziheng/hf-models/Qwen2.5-1.5B
 M=4
 N=8
 TA=0.5
@@ -37,7 +37,7 @@ python3 -b -m seele.main_seele \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.8 \
-    actor_rollout_ref.rollout.n=$N \
+    actor_rollout_ref.rollout.n=$((N * M)) \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     algorithm.use_kl_in_reward=False \
     algorithm.norm_adv_by_std_in_grpo=False \

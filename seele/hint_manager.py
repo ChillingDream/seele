@@ -81,13 +81,14 @@ def find_best_x_index(last_X, X):
 
 
 class SeeleHintManager:
-    def __init__(self, correct_reward_threshold, target_acc=0.25):
+    def __init__(self, correct_reward_threshold, target_acc=0.25, hint_tolerance=-1):
         self.correct_reward_threshold = correct_reward_threshold
         self.cum_batch = None
         self.batches = []
         self.turn_acc = defaultdict(list)
         self.hint_prop = defaultdict(list)
         self.target_acc = target_acc
+        self.hint_tolerance = hint_tolerance
     
     def add_batch(self, new_batch):
         new_batch_indices = set(new_batch.non_tensor_batch["index"])

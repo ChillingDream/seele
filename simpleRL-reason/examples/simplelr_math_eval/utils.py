@@ -170,6 +170,15 @@ PROMPT_TEMPLATES = {
         "{output}",
         "\n\n",
     ),
+    "mistral-cot": (
+        "[INST] A conversation between User and Assistant. The user asks a question, and the Assistant solves it. "
+        "The assistant first thinks about the reasoning process in the mind and then provides the user with the answer.\n"
+        "User: {input} Show your work in <think> </think> tags. And return the final answer in <answer> </answer> tags, for example <answer> 12 </answer>.[/INST] "
+        "Assistant: Let me solve this step by step.\n"
+        "<think> ",
+        "{output}",
+        "\n\n",
+    ),
     "numina": ("### Problem: {input}\n### Solution:", " {output}", "\n\n"),
     "o1_cot": (
         '[Round 0] USER:\n{input}\nPlease reason step by step, and put your final answer within \\boxed{{}}. ASSISTANT:\n',
